@@ -1,0 +1,380 @@
+{
+  "dashboard": {
+    "title": "Ops Console - Operational Monitoring",
+    "description": "Example monitoring dashboard configuration for the Ops Console platform. Tracks request rates, error rates, response times, and operational health metrics. Import into Grafana or adapt for your monitoring tool of choice.",
+    "tags": ["ops-console", "production", "sre"],
+    "timezone": "UTC",
+    "refresh": "30s",
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "panels": [
+      {
+        "id": 1,
+        "title": "Request Rate (req/s)",
+        "description": "Total HTTP requests per second across all API endpoints. Useful for understanding traffic patterns and capacity planning.",
+        "type": "timeseries",
+        "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_total{service=\"ops-console\"}[1m]))",
+            "legendFormat": "Total Requests/s"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps"
+          }
+        }
+      },
+      {
+        "id": 2,
+        "title": "Request Rate by Endpoint",
+        "description": "Requests per second broken down by API endpoint path. Identifies which endpoints receive the most traffic (e.g., /api/transactions, /api/alerts, /api/events).",
+        "type": "timeseries",
+        "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_total{service=\"ops-console\"}[1m])) by (path)",
+            "legendFormat": "{{path}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps"
+          }
+        }
+      },
+      {
+        "id": 3,
+        "title": "Error Rate (4xx)",
+        "description": "Client error responses per second broken down by status code. Tracks 400 (validation), 401 (auth), 403 (forbidden), 404 (not found), and 429 (rate limited) responses.",
+        "type": "timeseries",
+        "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_total{service=\"ops-console\", status_code=~\"4..\"}[1m])) by (status_code)",
+            "legendFormat": "{{status_code}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps",
+            "color": { "mode": "palette-classic" }
+          }
+        },
+        "thresholds": [
+          { "value": 5, "color": "yellow", "op": "gt" },
+          { "value": 20, "color": "red", "op": "gt" }
+        ]
+      },
+      {
+        "id": 4,
+        "title": "Error Rate (5xx)",
+        "description": "Server error responses per second. Any sustained 5xx errors indicate internal failures that need immediate investigation. Correlate with the correlation ID in logs.",
+        "type": "timeseries",
+        "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_total{service=\"ops-console\", status_code=~\"5..\"}[1m])) by (status_code)",
+            "legendFormat": "{{status_code}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps",
+            "color": { "mode": "fixed", "fixedColor": "red" }
+          }
+        },
+        "thresholds": [{ "value": 1, "color": "red", "op": "gt" }]
+      },
+      {
+        "id": 5,
+        "title": "Response Time Percentiles",
+        "description": "Request latency at P50, P95, and P99 percentiles. The request logger emits a warning when duration exceeds 3 seconds. P99 above 3s triggers the slow request warning in structured logs.",
+        "type": "timeseries",
+        "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket{service=\"ops-console\"}[5m])) by (le))",
+            "legendFormat": "P50"
+          },
+          {
+            "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service=\"ops-console\"}[5m])) by (le))",
+            "legendFormat": "P95"
+          },
+          {
+            "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service=\"ops-console\"}[5m])) by (le))",
+            "legendFormat": "P99"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s"
+          }
+        },
+        "thresholds": [
+          { "value": 2, "color": "yellow", "op": "gt" },
+          { "value": 3, "color": "red", "op": "gt" }
+        ]
+      },
+      {
+        "id": 6,
+        "title": "Response Time by Endpoint (P95)",
+        "description": "P95 latency broken down by endpoint. Helps identify slow endpoints. Database query timeout is 10s, AI summary timeout is 5s, AI classification timeout is 3s.",
+        "type": "timeseries",
+        "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service=\"ops-console\"}[5m])) by (le, path))",
+            "legendFormat": "{{path}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s"
+          }
+        }
+      },
+      {
+        "id": 7,
+        "title": "Active Alerts",
+        "description": "Current count of active (unacknowledged) alerts by severity. Alerts unacknowledged for more than 30 minutes are escalated.",
+        "type": "stat",
+        "gridPos": { "x": 0, "y": 24, "w": 6, "h": 4 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "ops_console_active_alerts_total",
+            "legendFormat": "Active Alerts"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "thresholds": {
+              "steps": [
+                { "value": 0, "color": "green" },
+                { "value": 5, "color": "yellow" },
+                { "value": 10, "color": "red" }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": 8,
+        "title": "Open Incidents",
+        "description": "Count of incidents with status 'active' or 'investigating'. Resolved incidents are excluded.",
+        "type": "stat",
+        "gridPos": { "x": 6, "y": 24, "w": 6, "h": 4 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "ops_console_open_incidents_total",
+            "legendFormat": "Open Incidents"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "thresholds": {
+              "steps": [
+                { "value": 0, "color": "green" },
+                { "value": 1, "color": "yellow" },
+                { "value": 3, "color": "red" }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": 9,
+        "title": "Rate Limiter Rejections",
+        "description": "Requests rejected by the rate limiter (HTTP 429). The rate limit is 100 requests per minute per authenticated user. Spikes may indicate abuse or misconfigured clients.",
+        "type": "timeseries",
+        "gridPos": { "x": 12, "y": 24, "w": 6, "h": 4 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_total{service=\"ops-console\", status_code=\"429\"}[1m]))",
+            "legendFormat": "429 Rejections/s"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps"
+          }
+        }
+      },
+      {
+        "id": 10,
+        "title": "AI Service Timeout Rate",
+        "description": "Rate of AI service timeouts. AI Summary has a 5-second timeout, AI Classifier has a 3-second timeout. Sustained timeouts indicate AI service degradation.",
+        "type": "timeseries",
+        "gridPos": { "x": 18, "y": 24, "w": 6, "h": 4 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "sum(rate(ai_service_timeouts_total{service=\"ops-console\"}[5m])) by (ai_service)",
+            "legendFormat": "{{ai_service}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps"
+          }
+        },
+        "thresholds": [
+          { "value": 0.1, "color": "yellow", "op": "gt" },
+          { "value": 1, "color": "red", "op": "gt" }
+        ]
+      },
+      {
+        "id": 11,
+        "title": "Database Query Duration (P95)",
+        "description": "P95 database query latency. Queries exceeding 10 seconds are terminated with a timeout error (HTTP 504). Monitor for creeping latency that may indicate missing indexes or table bloat.",
+        "type": "timeseries",
+        "gridPos": { "x": 0, "y": 28, "w": 12, "h": 6 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, sum(rate(db_query_duration_seconds_bucket{service=\"ops-console\"}[5m])) by (le))",
+            "legendFormat": "P95 DB Latency"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s"
+          }
+        },
+        "thresholds": [
+          { "value": 5, "color": "yellow", "op": "gt" },
+          { "value": 10, "color": "red", "op": "gt" }
+        ]
+      },
+      {
+        "id": 12,
+        "title": "Health Check Status",
+        "description": "Health check endpoint (/api/health) status. Returns 200 when healthy (database connected), 503 when unhealthy. Use for uptime monitoring and alerting.",
+        "type": "stat",
+        "gridPos": { "x": 12, "y": 28, "w": 6, "h": 6 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "probe_success{job=\"ops-console-health\"}",
+            "legendFormat": "Health"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "mappings": [
+              {
+                "type": "value",
+                "options": { "1": { "text": "Healthy", "color": "green" } }
+              },
+              {
+                "type": "value",
+                "options": { "0": { "text": "Unhealthy", "color": "red" } }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": 13,
+        "title": "Slow Requests (>3s)",
+        "description": "Count of requests exceeding the 3-second threshold that trigger warning-level log entries. Corresponds to the slow request warning emission in the request logger middleware.",
+        "type": "timeseries",
+        "gridPos": { "x": 18, "y": 28, "w": 6, "h": 6 },
+        "datasource": "Prometheus",
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_slow_total{service=\"ops-console\"}[5m]))",
+            "legendFormat": "Slow Requests/s"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps"
+          }
+        },
+        "thresholds": [
+          { "value": 0.5, "color": "yellow", "op": "gt" },
+          { "value": 2, "color": "red", "op": "gt" }
+        ]
+      }
+    ],
+    "annotations": {
+      "list": [
+        {
+          "name": "Deployments",
+          "description": "Marks when new versions are deployed. Useful for correlating metric changes with releases.",
+          "datasource": "Prometheus",
+          "expr": "changes(deployment_timestamp{service=\"ops-console\"}[1m]) > 0",
+          "tagKeys": "version",
+          "color": "blue"
+        },
+        {
+          "name": "Incidents",
+          "description": "Marks when incidents are created or resolved. Helps correlate error spikes with known issues.",
+          "datasource": "Prometheus",
+          "expr": "changes(ops_console_incident_events_total[1m]) > 0",
+          "tagKeys": "severity",
+          "color": "orange"
+        }
+      ]
+    },
+    "alertRules": [
+      {
+        "name": "High 5xx Error Rate",
+        "description": "Fires when 5xx error rate exceeds 5 errors per second for 2 minutes. Indicates systemic server-side failures.",
+        "condition": "sum(rate(http_requests_total{service=\"ops-console\", status_code=~\"5..\"}[2m])) > 5",
+        "for": "2m",
+        "severity": "critical",
+        "annotations": {
+          "summary": "High server error rate on Ops Console",
+          "runbook": "Check structured logs filtered by correlation ID. Verify database connectivity via /api/health."
+        }
+      },
+      {
+        "name": "High P99 Latency",
+        "description": "Fires when P99 response time exceeds 5 seconds for 5 minutes. May indicate database performance issues or AI service degradation.",
+        "condition": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service=\"ops-console\"}[5m])) by (le)) > 5",
+        "for": "5m",
+        "severity": "warning",
+        "annotations": {
+          "summary": "High P99 latency on Ops Console",
+          "runbook": "Check database query duration panel. Verify AI service timeout rates. Review slow request logs."
+        }
+      },
+      {
+        "name": "Health Check Failing",
+        "description": "Fires when the health check endpoint returns unhealthy status for 1 minute. Usually indicates database connectivity loss.",
+        "condition": "probe_success{job=\"ops-console-health\"} == 0",
+        "for": "1m",
+        "severity": "critical",
+        "annotations": {
+          "summary": "Ops Console health check failing",
+          "runbook": "Verify PostgreSQL connectivity. Check database connection pool exhaustion. Review recent deployments."
+        }
+      },
+      {
+        "name": "Rate Limiter Spike",
+        "description": "Fires when rate limiter rejections exceed 10 per second. May indicate abuse, bot traffic, or a misconfigured client.",
+        "condition": "sum(rate(http_requests_total{service=\"ops-console\", status_code=\"429\"}[1m])) > 10",
+        "for": "3m",
+        "severity": "warning",
+        "annotations": {
+          "summary": "High rate of 429 responses on Ops Console",
+          "runbook": "Identify the user(s) being rate limited from structured logs. Check for automated scripts or bot traffic."
+        }
+      }
+    ]
+  }
+}
